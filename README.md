@@ -1,16 +1,10 @@
-<div align="center">
-  <h1 align="center">RoboNex Controller</h1>
-  <p align="center">
-    <strong>Drive humanoid walking policies with a RadioMaster Pocket radio, over USB or a wireless ELRS receiver.</strong>
-  </p>
-  <p align="center">
-    <img src="https://img.shields.io/badge/Python-3.12-blue.svg" alt="Python 3.12">
-    <img src="https://img.shields.io/badge/MuJoCo-4.1.0-silver.svg" alt="MuJoCo 4.1.0">
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache2.0-yellow.svg" alt="License"></a>
-  </p>
-</div>
+# RoboNex Controller
 
----
+[![Python](https://img.shields.io/badge/Python-3.12-silver.svg)](https://www.python.org)
+[![MuJoCo](https://img.shields.io/badge/MuJoCo-4.1.0-silver.svg)](https://mujoco.org)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
+Drive humanoid walking policies with a RadioMaster Pocket radio, over USB or a wireless ELRS receiver
 
 ## 📖 Introduction
 
