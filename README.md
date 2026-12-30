@@ -138,7 +138,7 @@ python deploy/deploy_mujoco/deploy_mujoco.py --input crsf
 - Change the axis, direction or maximum speed under `sticks` in `deploy/deploy_mujoco/configs/g1.yaml`.
 - With `--input crsf` the sticks work only while the SD switch is on (lit).
 - The left stick's up / down axis (throttle) and the other switches are not used.
-- The command becomes zero when the USB joystick is unplugged, when SD is turned off, or after 0.5 s without receiver data.
+- The command becomes zero when the USB joystick is unplugged, when SD is turned off, or after 0.1 s without receiver data.
 
 ### 3. Test without hardware
 

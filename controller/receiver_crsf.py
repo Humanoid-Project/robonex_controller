@@ -9,7 +9,7 @@ import time
 from controller.command import StickInput
 
 UDP_PORT = 5420      # same as deploy/orin/crsf_to_udp.py
-LOST_AFTER = 0.5     # s without a channel frame -> zero command
+LOST_AFTER = 0.1     # s without a channel frame -> zero command
 DEADBAND = 0.10    # this Pocket's released sticks rest up to 8 % off center; calibrate the radio to lower it
 SD = 7               # CH8, 2 positions: 999 us off, 2000 us on
 
