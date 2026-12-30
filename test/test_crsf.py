@@ -22,8 +22,8 @@ def frame(kind, payload):
     return bytes([0xC8, len(body) + 1]) + body + bytes([c.crc8(body)])
 
 
-def rc(*sticks):
-    raw = [round(992 + 819 * s) for s in sticks] + [992] * 12
+def rc(*sticks, sd=1):
+    raw = [round(992 + 819 * s) for s in (*sticks, 0, 0, 0, sd)] + [992] * 8
     return frame(c.RC_CHANNELS, sum(v << 11 * i for i, v in enumerate(raw)).to_bytes(22, "little"))
 
 
@@ -46,6 +46,10 @@ def test_receiver():
     assert np.allclose(send(rc(1, 0, 0, 0)), [0, -0.5, 0])                # right stick right: -y
     assert np.allclose(send(rc(0, 0, 0, 1)), [0, 0, -0.8])                # left stick right: turn right
     assert not send(rc(0.082, 0, 1, -0.059)).any()                        # measured rest offsets, throttle up
+    assert np.allclose(send(rc(0, 1, 0, 0)), [0.8, 0, 0])
+    assert not send(rc(0, 1, 0, 0, sd=-1)).any() and pad.lost.startswith("SD OFF")   # SD off: stick ignored
+    assert np.allclose(send(rc(0, 1, 0, 0)), [0.8, 0, 0]) and pad.alive   # SD on again
+    send(rc(0, 0, 0, 0))
     bad = rc(0, -1, 0, 0)
     assert not send(b"\x00\xc8" + bad[:-1] + bytes([bad[-1] ^ 1])).any()  # noise and a bad CRC: ignored
     good = rc(0, 1, 0, 0)
@@ -54,7 +58,7 @@ def test_receiver():
     assert not send(link(0) + good).any() and not pad.alive               # link quality 0 %
     assert np.allclose(send(link(100) + good), [0.8, 0, 0])               # link back
     time.sleep(c.LOST_AFTER + 0.1)
-    assert not pad.command().any() and not pad.alive                      # frames stopped
+    assert not pad.command().any() and pad.lost.startswith("NO STICK")    # frames stopped
     print("PASS")
 
 
