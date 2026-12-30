@@ -26,7 +26,7 @@ the Pocket enters DFU (firmware) mode instead. Linux shows it as `EdgeTX Radioma
 cd sim/unitree_g1
 export G1_URDF=/path/to/g1_dex1_urdf/g1_29dof_mode_15_with_dex1_1.urdf   # Unitree asset, meshes/ beside it
 export UNITREE_RL_GYM=~/humanoid_project/third_party/unitree_rl_gym
-python g1_mujoco_joystick.py   # JOYSTICK=/dev/input/js1 for another device
+python g1_mujoco_joystick_usb.py   # JOYSTICK=/dev/input/js1 for another device
 python test_g1_walk.py         # headless: 10 s at vx 0.5 m/s, must not fall
 ```
 
@@ -57,8 +57,8 @@ robonex_controller/
 │   └── pocket_manual_ko.md     # RadioMaster Pocket quick start guide, Korean
 └── sim/
     └── unitree_g1/
-        ├── g1_mujoco_joystick.py   # joystick -> velocity command -> G1 policy in MuJoCo
-        ├── test_g1_walk.py         # headless walk check
+        ├── g1_mujoco_joystick_usb.py   # joystick -> velocity command -> G1 policy in MuJoCo
+        ├── test_g1_walk.py             # headless walk check
         └── requirements.txt
 ```
 

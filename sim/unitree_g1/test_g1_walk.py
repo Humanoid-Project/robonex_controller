@@ -6,7 +6,7 @@ import contextlib
 
 import numpy as np
 
-import g1_mujoco_joystick as g
+import g1_mujoco_joystick_usb as g
 
 SECONDS, CMD = 10.0, np.array([0.5, 0.0, 0.0], np.float32)
 
