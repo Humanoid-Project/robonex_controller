@@ -1,0 +1,56 @@
+"""Receiver input check with fake UDP packets, no hardware: sticks -> command, and zero when the link is lost.
+
+Run: ../../.venv/bin/python test_crsf.py
+"""
+import socket
+import time
+
+import numpy as np
+
+import g1_mujoco_joystick_crsf as c
+
+
+def frame(kind, payload):
+    body = bytes([kind]) + payload
+    return bytes([0xC8, len(body) + 1]) + body + bytes([c.crc8(body)])
+
+
+def rc(*sticks):
+    raw = [round(992 + 819 * s) for s in sticks] + [992] * 12
+    return frame(c.RC_CHANNELS, sum(v << 11 * i for i, v in enumerate(raw)).to_bytes(22, "little"))
+
+
+def link(quality):
+    return frame(c.LINK_STATS, bytes([20, 20, quality, 0, 0, 0, 0, 0, 0, 0]))
+
+
+def test_receiver():
+    assert c.crc8(b"123456789") == 0xBC   # CRC-8/DVB-S2 check value
+    c.UDP_PORT = 15420   # leaves the real port free
+    pad = c.Receiver(None)
+    out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    def send(data):
+        out.sendto(data, ("127.0.0.1", c.UDP_PORT))
+        time.sleep(0.02)
+        return pad.command()
+
+    assert not pad.command().any() and not pad.alive                      # nothing received yet
+    assert np.allclose(send(rc(0, 1, 0, 0)), [0.8, 0, 0])                 # right stick up: forward
+    assert np.allclose(send(rc(1, 0, 0, 0)), [0, -0.5, 0])                # right stick right: -y
+    assert np.allclose(send(rc(0, 0, 0, 1)), [0, 0, -0.8])                # left stick right: turn right
+    assert not send(rc(0.082, 0, 1, -0.059)).any()                        # measured rest offsets, throttle up
+    bad = rc(0, -1, 0, 0)
+    assert not send(b"\x00\xc8" + bad[:-1] + bytes([bad[-1] ^ 1])).any()  # noise and a bad CRC: ignored
+    good = rc(0, 1, 0, 0)
+    send(good[:9])
+    assert np.allclose(send(good[9:]), [0.8, 0, 0])                       # frame split over two packets
+    assert not send(link(0) + good).any() and not pad.alive               # link quality 0 %
+    assert np.allclose(send(link(100) + good), [0.8, 0, 0])               # link back
+    time.sleep(c.LOST_AFTER + 0.1)
+    assert not pad.command().any() and not pad.alive                      # frames stopped
+    print("PASS")
+
+
+if __name__ == "__main__":
+    test_receiver()

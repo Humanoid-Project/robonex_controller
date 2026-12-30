@@ -35,6 +35,7 @@ DEADBAND = 0.05
 
 class Joystick:
     """Linux joystick API (struct js_event), non-blocking. Any read error zeroes the command."""
+    lost = "JOYSTICK LOST"
 
     def __init__(self, path):
         self.fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -87,6 +88,20 @@ def gravity_in_body(q):
     return np.array([2 * (-z * x + w * y), -2 * (z * y + w * x), 1 - 2 * (w * w + z * z)])
 
 
+def hold(qpos, anchor):
+    """Small velocity command back to anchor (x, y, yaw): with a zero command the policy steps in place and drifts."""
+    yaw = yaw_of(qpos)
+    dx, dy = anchor[:2] - qpos[:2]
+    error = [np.cos(yaw) * dx + np.sin(yaw) * dy, -np.sin(yaw) * dx + np.cos(yaw) * dy,
+             (anchor[2] - yaw + np.pi) % (2 * np.pi) - np.pi]
+    return np.clip(error, -0.3, 0.3).astype(np.float32)
+
+
+def yaw_of(qpos):
+    w, x, y, z = qpos[3:7]
+    return np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+
 def main():
     if not (G1_URDF and GYM):
         raise SystemExit("set G1_URDF=/path/to/g1_29dof_mode_15_with_dex1_1.urdf and "
@@ -110,19 +125,26 @@ def main():
     obs = np.zeros(cfg["num_obs"], np.float32)
     cmd = np.zeros(3, np.float32)
     step = 0
+    anchor = None   # where the sticks were released
     with mujoco.viewer.launch_passive(model, data) as viewer:
+        due = time.time()
         while viewer.is_running():
-            t0 = time.time()
             tau = kps * (target - data.qpos[7:]) - kds * data.qvel[6:]
             data.qfrc_applied[6:] = np.clip(tau, -TORQUE_LIMIT, TORQUE_LIMIT)
             mujoco.mj_step(model, data)
             step += 1
             if step % decimation == 0:
                 cmd = pad.command()
+                if cmd.any():
+                    anchor, walk = None, cmd
+                else:
+                    if anchor is None:
+                        anchor = np.array([*data.qpos[:2], yaw_of(data.qpos)])
+                    walk = hold(data.qpos, anchor)
                 phase = (step * dt) % 0.8 / 0.8
                 obs[0:3] = data.qvel[3:6] * cfg["ang_vel_scale"]
                 obs[3:6] = gravity_in_body(data.qpos[3:7])
-                obs[6:9] = cmd * cmd_scale
+                obs[6:9] = walk * cmd_scale
                 obs[9:21] = (data.qpos[7:] - default) * cfg["dof_pos_scale"]
                 obs[21:33] = data.qvel[6:] * cfg["dof_vel_scale"]
                 obs[33:45] = action
@@ -131,9 +153,11 @@ def main():
                 target = action * cfg["action_scale"] + default
                 if step % (decimation * 10) == 0:
                     print(f"\rvx {cmd[0]:+.2f}  vy {cmd[1]:+.2f}  wz {cmd[2]:+.2f}"
-                          f"{'' if pad.alive else '  JOYSTICK LOST'}   ", end="", flush=True)
+                          f"{'' if pad.alive else '  ' + pad.lost}\033[K", end="", flush=True)
                 viewer.sync()
-            time.sleep(max(0.0, dt - (time.time() - t0)))
+            # fixed schedule, so oversleeping one step is made up in the next; after a stall (> 0.1 s) start over
+            due = max(due + dt, time.time() - 0.1)
+            time.sleep(max(0.0, due - time.time()))
 
 
 if __name__ == "__main__":
