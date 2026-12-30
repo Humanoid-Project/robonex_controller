@@ -9,8 +9,9 @@ Env:  G1_URDF         g1_29dof_mode_15_with_dex1_1.urdf (Unitree asset, meshes/ 
       UNITREE_RL_GYM  unitree_rl_gym checkout (policy deploy/pre_train/g1/motion.pt, config g1.yaml)
       JOYSTICK        joystick device, default /dev/input/js0
 """
+import argparse
 import os
-import struct
+import sys
 import time
 
 import mujoco
@@ -19,57 +20,22 @@ import numpy as np
 import torch
 import yaml
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
+
+from controller.joystick_usb import Joystick
+from controller.receiver_crsf import Receiver
+
 G1_URDF = os.environ.get("G1_URDF")
 GYM = os.environ.get("UNITREE_RL_GYM")
 JOYSTICK = os.environ.get("JOYSTICK", "/dev/input/js0")
 
-LEGS = [f"{s}_{j}_joint" for s in ("left", "right")
-        for j in ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")]
-TORQUE_LIMIT = np.array([88, 139, 88, 139, 50, 50] * 2, dtype=np.float32)   # g1_12dof.xml actuatorfrcrange
 
-# Pocket USB joystick, EdgeTX Classic AETR: a0 right X, a1 right Y, a2 left Y (throttle), a3 left X.
-# (axis, sign, max): flip a sign if the robot goes the wrong way. Policy trained on +-1 for all three.
-STICKS = {"vx": (1, +1, 0.8), "vy": (0, -1, 0.5), "wz": (3, -1, 0.8)}
-DEADBAND = 0.05
-
-
-class Joystick:
-    """Linux joystick API (struct js_event), non-blocking. Any read error zeroes the command."""
-    lost = "JOYSTICK LOST"
-
-    def __init__(self, path):
-        self.fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-        self.axes = [0.0] * 8
-        self.alive = True
-
-    def poll(self):
-        try:
-            while True:
-                _, value, kind, number = struct.unpack("IhBB", os.read(self.fd, 8))
-                if kind & 0x02 and number < len(self.axes):
-                    self.axes[number] = value / 32767.0
-        except BlockingIOError:
-            pass
-        except OSError:   # unplugged
-            self.alive = False
-
-    def command(self):
-        self.poll()
-        if not self.alive:
-            return np.zeros(3, dtype=np.float32)
-        out = []
-        for axis, sign, limit in STICKS.values():
-            v = sign * self.axes[axis]
-            v = 0.0 if abs(v) < DEADBAND else (v - np.copysign(DEADBAND, v)) / (1 - DEADBAND)
-            out.append(v * limit)
-        return np.array(out, dtype=np.float32)
-
-
-def load_model(dt):
+def load_model(dt, legs):
     spec = mujoco.MjSpec.from_file(G1_URDF)
     spec.meshdir = os.path.dirname(G1_URDF)
     for joint in list(spec.joints):
-        if joint.name not in LEGS:
+        if joint.name not in legs:
             spec.delete(joint)
     for joint in spec.joints:   # g1_12dof.xml joint defaults
         joint.damping, joint.armature, joint.frictionloss = [0.001, 0, 0], 0.01, 0.1
@@ -79,7 +45,7 @@ def load_model(dt):
     spec.option.timestep = dt
     model = spec.compile()
     names = [model.joint(i).name for i in range(1, model.njnt)]
-    assert names == LEGS, names
+    assert names == legs, names
     return model
 
 
@@ -103,9 +69,17 @@ def yaw_of(qpos):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("config", nargs="?", default="g1.yaml", help="file in configs/")
+    parser.add_argument("--input", choices=("usb", "crsf"), default="usb",
+                        help="usb: joystick on this machine, crsf: receiver on the Orin NX over UDP")
+    args = parser.parse_args()
     if not (G1_URDF and GYM):
         raise SystemExit("set G1_URDF=/path/to/g1_29dof_mode_15_with_dex1_1.urdf and "
                          "UNITREE_RL_GYM=/path/to/unitree_rl_gym")
+    with open(os.path.join(HERE, "configs", args.config)) as f:
+        robot = yaml.safe_load(f)
+    torque_limit = np.array(robot["torque_limit"], np.float32)
     with open(os.path.join(GYM, "deploy/deploy_mujoco/configs/g1.yaml")) as f:
         cfg = yaml.safe_load(f)
     dt, decimation = cfg["simulation_dt"], cfg["control_decimation"]
@@ -114,11 +88,11 @@ def main():
     cmd_scale = np.array(cfg["cmd_scale"], np.float32)
     policy = torch.jit.load(os.path.join(GYM, "deploy/pre_train/g1/motion.pt"))
 
-    model = load_model(dt)
+    model = load_model(dt, robot["joints"])
     data = mujoco.MjData(model)
-    data.qpos[2] = 0.793   # g1_12dof.xml pelvis height
+    data.qpos[2] = robot["base_height"]
     data.qpos[7:] = default
-    pad = Joystick(JOYSTICK)
+    pad = Receiver(robot["sticks"]) if args.input == "crsf" else Joystick(robot["sticks"], JOYSTICK)
 
     action = np.zeros(12, np.float32)
     target = default.copy()
@@ -130,7 +104,7 @@ def main():
         due = time.time()
         while viewer.is_running():
             tau = kps * (target - data.qpos[7:]) - kds * data.qvel[6:]
-            data.qfrc_applied[6:] = np.clip(tau, -TORQUE_LIMIT, TORQUE_LIMIT)
+            data.qfrc_applied[6:] = np.clip(tau, -torque_limit, torque_limit)
             mujoco.mj_step(model, data)
             step += 1
             if step % decimation == 0:

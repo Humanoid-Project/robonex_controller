@@ -6,7 +6,7 @@ It uses MuJoCo (Apache License 2.0) and PyTorch (BSD 3-Clause) as installed depe
 included.
 The Unitree G1 walking policy and its config are read from a unitree_rl_gym checkout (BSD 3-Clause, Unitree Robotics)
 and the G1 model from a path the user supplies; no policy or model files are included.
-RadioMaster, EdgeTX and ExpressLRS are trademarks of their respective owners. docs/pocket_manual_ko.md is an unofficial
+RadioMaster, EdgeTX and ExpressLRS are trademarks of their respective owners. doc/pocket_manual_ko.md is an unofficial
 Korean translation of the RadioMaster Pocket Quick Start Guide.
 
 The RoboNex name and logo are not licensed under the Apache License.

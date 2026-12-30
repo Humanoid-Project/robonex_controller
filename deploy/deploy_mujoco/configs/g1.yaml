@@ -1,0 +1,22 @@
+joints:
+  - left_hip_pitch_joint
+  - left_hip_roll_joint
+  - left_hip_yaw_joint
+  - left_knee_joint
+  - left_ankle_pitch_joint
+  - left_ankle_roll_joint
+  - right_hip_pitch_joint
+  - right_hip_roll_joint
+  - right_hip_yaw_joint
+  - right_knee_joint
+  - right_ankle_pitch_joint
+  - right_ankle_roll_joint
+torque_limit: [88, 139, 88, 139, 50, 50, 88, 139, 88, 139, 50, 50]   # g1_12dof.xml actuatorfrcrange
+base_height: 0.793   # g1_12dof.xml pelvis height
+
+# EdgeTX Classic AETR: 0 right X, 1 right Y, 2 left Y (throttle), 3 left X.
+# [axis, sign, max]: flip a sign if the robot goes the wrong way. Policy trained on +-1 for all three.
+sticks:
+  vx: [1, 1, 0.8]
+  vy: [0, -1, 0.5]
+  wz: [3, -1, 0.8]

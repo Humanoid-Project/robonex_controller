@@ -1,18 +1,15 @@
-"""Walk the Unitree G1 in MuJoCo with the RadioMaster Pocket through its ELRS receiver on the Jetson Orin NX.
+"""RadioMaster Pocket sticks through its ELRS receiver on the Jetson Orin NX.
 
-The NX runs nx/crsf_to_udp.py, which sends the receiver's bytes (CRSF) here over UDP; the simulation runs on
-this machine. Same walker as g1_mujoco_joystick_usb.py, only the stick input differs.
-
-Env:  G1_URDF, UNITREE_RL_GYM   see g1_mujoco_joystick_usb.py
+The NX runs deploy/orin/crsf_to_udp.py, which sends the receiver's bytes (CRSF) here over UDP.
 """
 import socket
 import time
 
-import g1_mujoco_joystick_usb as g
+from controller.command import StickInput
 
-UDP_PORT = 5420      # same as nx/crsf_to_udp.py
+UDP_PORT = 5420      # same as deploy/orin/crsf_to_udp.py
 LOST_AFTER = 0.5     # s without a channel frame -> zero command
-g.DEADBAND = 0.10    # this Pocket's released sticks rest up to 8 % off center; calibrate the radio to lower it
+DEADBAND = 0.10    # this Pocket's released sticks rest up to 8 % off center; calibrate the radio to lower it
 
 RC_CHANNELS, LINK_STATS = 0x16, 0x14
 ADDRESSES = (0xC8, 0xEA, 0xEE, 0xEC)
@@ -44,13 +41,14 @@ def take_frames(buf):
     return frames
 
 
-class Receiver(g.Joystick):
+class Receiver(StickInput):
     """CH1-4 in the same order as the USB joystick axes. Radio off, link lost or cable out zeroes the command."""
     lost = "NO STICK DATA: is crsf_to_udp.py running on the NX, and the radio on?"
 
-    def __init__(self, _path):
+    def __init__(self, sticks, port=UDP_PORT):
+        super().__init__(sticks, DEADBAND)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("", UDP_PORT))
+        self.sock.bind(("", port))
         self.sock.setblocking(False)
         self.axes = [0.0] * 4
         self.buf = bytearray()
@@ -74,8 +72,3 @@ class Receiver(g.Joystick):
                 self.last_rc = time.monotonic()
             elif kind == LINK_STATS and len(payload) >= 3:
                 self.link_ok = payload[2] > 0   # uplink quality, %
-
-
-if __name__ == "__main__":
-    g.Joystick = Receiver
-    g.main()
