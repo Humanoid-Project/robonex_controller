@@ -149,8 +149,6 @@ It feeds fake receiver packets and prints `PASS` when the stick directions and t
 
 ## 🎉 Acknowledgements
 
-- [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym): Pre-trained G1 walking policy and robot model
-- [MuJoCo](https://github.com/google-deepmind/mujoco): Physics simulation
 - [EdgeTX](https://github.com/EdgeTX/edgetx) and [ExpressLRS](https://github.com/ExpressLRS/ExpressLRS): Radio firmware and wireless link
 
 ## 🔖 License
